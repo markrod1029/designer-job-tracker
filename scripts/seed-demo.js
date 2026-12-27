@@ -11,7 +11,7 @@ const { openDatabase, ensureBootstrapAdmin } = require('../src/db');
 const { hashPassword } = require('../src/passwords');
 const { todayLocal, addDays, nowIso } = require('../src/util');
 
-const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'designer-job-tracker.db');
+const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'job-tracker.db');
 const db = openDatabase(dbPath);
 
 const jobCount = db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n;

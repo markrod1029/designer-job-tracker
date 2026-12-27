@@ -16,15 +16,16 @@ This project is a Node.js app with a browser frontend, an Express API, SQLite, a
    - Build command: `npm install`
    - Publish directory: `public`
 4. Add environment variables:
-   - `ADMIN_PASSWORD` — first-run admin password, at least 8 characters with a letter and a number
+   - `ADMIN_PASSWORD` — first-run admin password, at least 8 characters with a letter and a number (defaults to `admin123` if unset)
+   - Optional: `NETLIFY_BLOB_STORE` — Netlify Blobs store name (defaults to `job-tracker`)
    - Optional: `DATA_DIR` is not required; Netlify writes to `/tmp` and restores from Blobs
 5. Deploy the site.
 
-On first boot the app creates the `admin` account. If `ADMIN_PASSWORD` is not set, the generated password appears only in the Netlify Server logs.
+On first boot the app creates the `admin` account (using `ADMIN_PASSWORD`, or `admin123` by default). Additional administrator accounts can also be registered at `/admin-account`.
 
 ## Data
 
-Netlify Server disk is temporary. This project saves the SQLite database and Design Library files to **Netlify Blobs**, then restores them when a new server instance starts.
+Netlify Server disk is temporary. This project saves the SQLite database (`database/job-tracker.db`) and Design Library files (`library/`) to the **`job-tracker`** **Netlify Blobs** store, then restores them when a new server instance starts.
 
 Keep a single server instance (`max = 1` in `netlify.toml`) so two copies of SQLite cannot diverge.
 
@@ -35,4 +36,4 @@ npm install
 npm start
 ```
 
-The local app still uses `data/designer-job-tracker.db`.
+The local app still uses `data/job-tracker.db`.

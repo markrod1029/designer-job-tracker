@@ -15,6 +15,7 @@ import { renderWorkspace } from './pages/workspace.js';
 import { renderReports } from './pages/reports.js';
 import { renderJobAssignments } from './pages/job-assignments.js';
 import { renderUsers } from './pages/users.js';
+import { renderAdminAccount, renderPublicAdminAccount } from './pages/admin-account.js';
 import { renderActivity } from './pages/activity.js';
 import { renderSettings } from './pages/settings.js';
 
@@ -45,6 +46,7 @@ const NAV = [
     items: [
       { href: '/job-assignments', label: 'Job Assignment Report', icon: 'chart', roles: ['admin'] },
       { href: '/users', label: 'User Management', icon: 'users', roles: ['admin'] },
+      { href: '/admin-account', label: 'Register Admin', icon: 'userCog', roles: ['admin'] },
       { href: '/activity', label: 'Activity History', icon: 'activity', roles: ['admin'] },
       { href: '/settings', label: 'Settings', icon: 'settings', roles: ['admin'] },
     ],
@@ -63,6 +65,7 @@ const PAGE_TITLES = {
   '/reports': 'Performance Reports',
   '/job-assignments': 'Job Assignment Report',
   '/users': 'User Management',
+  '/admin-account': 'Register Admin Account',
   '/activity': 'Activity History',
   '/settings': 'Settings',
 };
@@ -80,6 +83,7 @@ const ROUTES = [
   { path: '/reports', roles: ['admin', 'manager'], render: renderReports },
   { path: '/job-assignments', roles: ['admin'], render: renderJobAssignments },
   { path: '/users', roles: ['admin'], render: renderUsers },
+  { path: '/admin-account', roles: ['admin'], render: renderAdminAccount },
   { path: '/activity', roles: ['admin'], render: renderActivity },
   { path: '/settings', roles: ['admin'], render: renderSettings },
 ];
@@ -230,11 +234,23 @@ function renderLogin() {
     el('h2', {}, 'Welcome back'),
     el('div', { class: 'auth-sub' }, 'Sign in to manage design jobs, items and deadlines.'),
     form,
-    el('div', { class: 'auth-note' }, 'Forgot your password? Ask an administrator to reset it for you.')
+    el('div', { class: 'auth-note' }, 'Forgot your password? Ask an administrator to reset it for you.'),
+    el(
+      'div',
+      { class: 'auth-note', style: { marginTop: '8px' } },
+      'Need another administrator? ',
+      el('a', { href: '/admin-account' }, 'Register admin account')
+    )
   );
   const page = el('div', { class: 'auth-page' }, authBrand(), el('div', { class: 'auth-panel' }, card));
   clear(appRoot).append(page);
   setTimeout(() => usernameField.focus(), 30);
+}
+
+function renderPublicAdminPage() {
+  if (currentCleanup) currentCleanup();
+  currentCleanup = null;
+  clear(appRoot).append(renderPublicAdminAccount({ authBrand, authTopMobile }));
 }
 
 function renderForcePasswordChange(message = '') {
@@ -740,7 +756,8 @@ async function startApp() {
   startRouter(async () => {
     const path = currentPath();
     if (!state.user) {
-      renderLogin();
+      if (path === '/admin-account') renderPublicAdminPage();
+      else renderLogin();
       return;
     }
     if (path === '/login') {
@@ -778,8 +795,18 @@ async function boot() {
       }
       await startApp();
     } else {
-      if (currentPath() !== '/login') window.history.replaceState({}, '', '/login');
-      renderLogin();
+      startRouter(async () => {
+        if (state.user) return;
+        if (currentPath() === '/admin-account') renderPublicAdminPage();
+        else renderLogin();
+      });
+      const path = currentPath();
+      if (path === '/admin-account') {
+        renderPublicAdminPage();
+      } else {
+        if (path !== '/login') window.history.replaceState({}, '', '/login');
+        renderLogin();
+      }
     }
   } catch (err) {
     clear(appRoot).append(

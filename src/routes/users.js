@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { requireRole, requireAuth, revokeSessionsForUser, audit } = require('../auth');
+const { requireRole, requireAuth, revokeSessionsForUser, audit, actorUserId } = require('../auth');
 const { hashPassword, generateTempPassword } = require('../passwords');
 const {
   asyncHandler,
@@ -107,7 +107,7 @@ function userRoutes(db) {
             `INSERT INTO users (full_name, username, email, role, status, password_hash, must_change_password, password_updated_at, created_by, created_at)
              VALUES (?, ?, ?, ?, 'active', ?, 1, ?, ?, ?)`
           )
-          .run(fullName, username, email, role, hashPassword(temporaryPassword), now, req.user.id, now);
+          .run(fullName, username, email, role, hashPassword(temporaryPassword), now, actorUserId(req.user), now);
       } catch (err) {
         if (/UNIQUE/i.test(String(err.message))) throw new HttpError(409, 'That username is already taken');
         throw err;

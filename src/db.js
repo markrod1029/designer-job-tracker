@@ -297,6 +297,8 @@ function getSettings(db) {
   return out;
 }
 
+const DEFAULT_ADMIN_PASSWORD = 'admin123';
+
 /**
  * Creates the bootstrap admin account when no active admin exists.
  * Returns { created, username, password } — password is only returned once.
@@ -304,7 +306,7 @@ function getSettings(db) {
 function ensureBootstrapAdmin(db, { username = 'admin', password, fullName = 'System Administrator', email = 'admin@company.local' } = {}) {
   const existing = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
   if (existing) return { created: false };
-  const finalPassword = password || process.env.ADMIN_PASSWORD || generateTempPassword(14);
+  const finalPassword = password || process.env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
   const now = nowIso();
   db.prepare(
     `INSERT INTO users (full_name, username, email, role, status, password_hash, must_change_password, password_updated_at, created_at)

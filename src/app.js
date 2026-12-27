@@ -82,9 +82,11 @@ function createApp(db, { publicDir = path.join(__dirname, '..', 'public'), libra
   app.use(
     express.static(publicDir, {
       index: false,
-      maxAge: '1h',
+      maxAge: 0,
       setHeaders(res, filePath) {
-        if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-store');
+        if (filePath.endsWith('.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
+          res.setHeader('Cache-Control', 'no-store');
+        }
       },
     })
   );

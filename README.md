@@ -46,7 +46,7 @@ ADMIN_PASSWORD='YourStrongPassword1' npm start
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
-| `DB_PATH` | `data/designer-job-tracker.db` | SQLite file location |
+| `DB_PATH` | `data/job-tracker.db` | SQLite file location |
 | `ADMIN_PASSWORD` | randomly generated | Only used when no admin account exists |
 
 ## Demo data (optional)

@@ -1,5 +1,6 @@
 const routes = [];
 let listener = null;
+let started = false;
 
 export function registerRoute(pattern, handler) {
   const keys = [];
@@ -54,6 +55,8 @@ export function navigate(path, { replace = false } = {}) {
 
 export function startRouter(onChange) {
   listener = onChange;
+  if (started) return;
+  started = true;
   window.addEventListener('popstate', () => listener());
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

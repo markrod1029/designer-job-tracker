@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { requireAuth, requireRole, audit } = require('../auth');
+const { requireAuth, requireRole, audit, actorUserId } = require('../auth');
 const {
   asyncHandler,
   HttpError,
@@ -123,7 +123,7 @@ function createItem(db, req, job, body, { notify = true } = {}) {
       productionDeadline,
       job.priority || 'normal',
       data.remarks ?? null,
-      req.user.id,
+      actorUserId(req.user),
       now,
       now
     );
@@ -131,12 +131,12 @@ function createItem(db, req, job, body, { notify = true } = {}) {
   db.prepare(
     `INSERT INTO status_history (item_id, previous_status, new_status, designer_id, updated_by, changed_at, remarks)
      VALUES (?, NULL, 'pending', ?, ?, ?, ?)`
-  ).run(itemId, designerId, req.user.id, now, 'Item created');
+  ).run(itemId, designerId, actorUserId(req.user), now, 'Item created');
   if (designerId) {
     db.prepare(
       `INSERT INTO assignment_history (item_id, previous_designer_id, new_designer_id, changed_by, changed_at, note)
        VALUES (?, NULL, ?, ?, ?, 'Initial assignment')`
-    ).run(itemId, designerId, req.user.id, now);
+    ).run(itemId, designerId, actorUserId(req.user), now);
   }
   const item = getItemById(db, itemId);
   if (notify && designerId) onAssignment(db, item);
@@ -249,7 +249,7 @@ function jobRoutes(db) {
               jobInput.priority,
               jobInput.remarks ?? null,
               jobInput.designer_id,
-              req.user.id,
+              actorUserId(req.user),
               now,
               now
             );
@@ -401,7 +401,7 @@ function jobRoutes(db) {
           );
           for (const item of items) {
             if (designerChanged && item.designer_id !== changes.designer_id) {
-              addHistory.run(item.id, item.designer_id, changes.designer_id, req.user.id, now);
+              addHistory.run(item.id, item.designer_id, changes.designer_id, actorUserId(req.user), now);
               updDesigner.run(changes.designer_id, now, item.id);
             }
             if (deadlineChanged) updDeadline.run(changes.deadline, now, item.id);
@@ -568,7 +568,7 @@ function jobRoutes(db) {
         db.prepare(
           `INSERT INTO status_history (item_id, previous_status, new_status, designer_id, updated_by, changed_at, remarks)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
-        ).run(id, raw.status, nextStatus, raw.designer_id, req.user.id, now, remarks);
+        ).run(id, raw.status, nextStatus, raw.designer_id, actorUserId(req.user), now, remarks);
         audit(db, req, 'item_status_changed', 'item', id, {
           item_number: raw.item_number,
           from: raw.status,
@@ -619,7 +619,7 @@ function jobRoutes(db) {
       const now = nowIso();
       db.prepare(
         `UPDATE job_items SET production_status = ?, production_completed_at = ?, production_completed_by = ?, updated_at = ? WHERE id = ?`
-      ).run(next, completed ? now : null, completed ? req.user.id : null, now, id);
+      ).run(next, completed ? now : null, completed ? actorUserId(req.user) : null, now, id);
       audit(db, req, completed ? 'item_production_completed' : 'item_production_reopened', 'item', id, {
         item_number: raw.item_number,
         job_number: raw.job_number,
@@ -676,7 +676,7 @@ function jobRoutes(db) {
             skipped.push({ id, reason: 'already_completed' });
             continue;
           }
-          updateStmt.run(now, req.user.id, now, id);
+          updateStmt.run(now, actorUserId(req.user), now, id);
           audit(db, req, 'item_production_completed', 'item', id, { item_number: row.item_number, job_number: row.job_number });
           updated.push(id);
         }

@@ -25,11 +25,11 @@ function resolveDataDir() {
   if (process.env.DATA_DIR) return path.resolve(process.env.DATA_DIR);
   const localDir = path.join(PROJECT_ROOT, 'data');
   if (isWritableDir(localDir)) return localDir;
-  return path.join(os.tmpdir(), 'designer-job-tracker');
+  return path.join(os.tmpdir(), 'job-tracker');
 }
 
 function resolveDbPath(dataDir) {
-  if (!process.env.DB_PATH) return path.join(dataDir, 'designer-job-tracker.db');
+  if (!process.env.DB_PATH) return path.join(dataDir, 'job-tracker.db');
   if (process.env.DB_PATH === ':memory:') return ':memory:';
   return path.resolve(process.env.DB_PATH);
 }

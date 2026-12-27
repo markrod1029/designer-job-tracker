@@ -1231,6 +1231,109 @@ async function main() {
     await api('GET', '/api/workspace', { as: 'mona2', expectStatus: 401 });
   });
 
+  await t('admin-account route serves SPA and registers multiple admin accounts', async () => {
+    const pageRes = await fetch(`${base}/admin-account`);
+    assert.equal(pageRes.status, 200);
+    const html = await pageRes.text();
+    assert.match(html, /<div id="app"/);
+
+    await api('POST', '/api/auth/register-admin', {
+      as: 'dana',
+      body: { full_name: 'Blocked Designer', username: 'blocked.admin', email: 'blocked@company.local', password: 'Admin@Pass999' },
+      expectStatus: 403,
+    });
+
+    const created = await api('POST', '/api/auth/register-admin', {
+      body: { full_name: 'Second Admin', username: 'admin.two', email: 'admin2@company.local', password: 'Admin@Pass999' },
+      expectStatus: 201,
+    });
+    assert.equal(created.data.user.role, 'admin');
+    assert.equal(created.data.user.must_change_password, false);
+
+    await api('POST', '/api/auth/register-admin', {
+      body: { full_name: 'Duplicate Admin', username: 'admin.two', email: 'dup@company.local', password: 'Admin@Pass999' },
+      expectStatus: 409,
+    });
+
+    const secondLogin = await login('admin2', 'admin.two', 'Admin@Pass999');
+    assert.equal(secondLogin.role, 'admin');
+    await api('GET', '/api/users', { as: 'admin2', expectStatus: 200 });
+
+    const createdByAdmin = await api('POST', '/api/auth/register-admin', {
+      as: 'admin2',
+      body: { full_name: 'Third Admin', username: 'admin.three', email: 'admin3@company.local', password: 'Admin@Pass888' },
+      expectStatus: 201,
+    });
+    assert.equal(createdByAdmin.data.user.role, 'admin');
+  });
+
+  await t('default bootstrap admin password falls back to admin123 when ADMIN_PASSWORD is unset', async () => {
+    const prev = process.env.ADMIN_PASSWORD;
+    delete process.env.ADMIN_PASSWORD;
+    const tempDb = openDatabase(':memory:');
+    try {
+      const boot = ensureBootstrapAdmin(tempDb);
+      assert.equal(boot.created, true);
+      assert.equal(boot.username, 'admin');
+      assert.equal(boot.password, 'admin123');
+    } finally {
+      tempDb.close();
+      if (prev !== undefined) process.env.ADMIN_PASSWORD = prev;
+    }
+  });
+
+  await t('built-in administrator account logs in without DB row and has full admin access', async () => {
+    const inDb = db.prepare("SELECT id FROM users WHERE username = 'administrator' COLLATE NOCASE").get();
+    assert.equal(inDb, undefined);
+
+    const virtUser = await login('virt', 'administrator', 'password');
+    assert.equal(virtUser.username, 'administrator');
+    assert.equal(virtUser.role, 'admin');
+    assert.equal(virtUser.is_virtual, true);
+    assert.equal(virtUser.must_change_password, false);
+
+    const me = await api('GET', '/api/auth/me', { as: 'virt', expectStatus: 200 });
+    assert.equal(me.data.user.username, 'administrator');
+    assert.equal(me.data.user.role, 'admin');
+
+    await api('GET', '/api/users', { as: 'virt', expectStatus: 200 });
+    const createdUser = await api('POST', '/api/users', {
+      as: 'virt',
+      body: { full_name: 'Virt Created', username: 'virt.created', email: 'virt@company.local', role: 'designer' },
+      expectStatus: 201,
+    });
+    assert.equal(createdUser.data.user.username, 'virt.created');
+
+    const createdJob = await api('POST', '/api/jobs', {
+      as: 'virt',
+      body: {
+        name: 'Virtual Admin Job',
+        customer_company: 'Virt Co',
+        designer_id: dana.id,
+        date_received: today,
+        items: [{ name: 'Virt Box' }],
+      },
+      expectStatus: 201,
+    });
+    const virtItemId = createdJob.data.items[0].id;
+    await api('POST', `/api/items/${virtItemId}/status`, {
+      as: 'virt',
+      body: { status: 'completed', remarks: 'Done by virtual admin' },
+      expectStatus: 200,
+    });
+    await api('POST', `/api/items/${virtItemId}/production`, {
+      as: 'virt',
+      body: { completed: true },
+      expectStatus: 200,
+    });
+
+    const stillNotInDb = db.prepare("SELECT id FROM users WHERE username = 'administrator' COLLATE NOCASE").get();
+    assert.equal(stillNotInDb, undefined);
+
+    await api('POST', '/api/auth/logout', { as: 'virt', expectStatus: 200 });
+    await api('GET', '/api/users', { as: 'virt', expectStatus: 401 });
+  });
+
   console.log(`\n${passed} passed, ${failed} failed`);
 }
 

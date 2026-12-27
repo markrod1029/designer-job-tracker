@@ -3,8 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const STORE_NAME = 'designer-job-tracker';
-const DB_KEY = 'database/designer-job-tracker.db';
+const STORE_NAME = process.env.NETLIFY_BLOB_STORE || 'job-tracker';
+const DB_KEY = 'database/job-tracker.db';
 const LIBRARY_PREFIX = 'library/';
 
 function logPersistError(action, err) {

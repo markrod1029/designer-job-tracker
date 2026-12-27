@@ -133,6 +133,15 @@ function libraryRoutes(db, { storageDir }) {
   const getCategory = (id) => db.prepare('SELECT * FROM library_categories WHERE id = ?').get(id);
   const canManage = (user, file) => user.role === 'admin' || (user.role === 'designer' && file.uploaded_by === user.id);
 
+  function resolveUploaderId(user) {
+    if (user && !user.is_virtual) return user.id;
+    const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+    if (admin) return admin.id;
+    const anyUser = db.prepare('SELECT id FROM users ORDER BY id ASC LIMIT 1').get();
+    if (!anyUser) throw new HttpError(400, 'At least one user account is required to store library uploads');
+    return anyUser.id;
+  }
+
   function requireStoredFile(row) {
     const abs = path.join(storageDir, path.basename(row.stored_name));
     if (!fs.existsSync(abs)) throw new HttpError(404, 'The stored file is missing — please upload it again');
@@ -296,7 +305,7 @@ function libraryRoutes(db, { storageDir }) {
             length,
             unit,
             description,
-            req.user.id,
+            resolveUploaderId(req.user),
             now,
             now
           );
