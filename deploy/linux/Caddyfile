@@ -1,0 +1,10 @@
+# Replace jobs.example.com with your real domain, then reload Caddy:
+#   sudo cp deploy/linux/Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+# Caddy obtains and renews the HTTPS certificate automatically.
+# It also sets X-Forwarded-Proto: https and X-Forwarded-For, which the app uses
+# for Secure session cookies and login rate limiting.
+
+jobs.example.com {
+	reverse_proxy 127.0.0.1:3000
+}

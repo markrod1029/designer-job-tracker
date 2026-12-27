@@ -1,0 +1,33 @@
+"$schema" = "https://openapi.netlify.com/netlify.schema.json"
+
+[build]
+  command = "npm install"
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NPM_FLAGS = "--omit=dev"
+
+[server]
+  size = "small"
+  includedFiles = ["src/**", "public/**", "package.json"]
+
+[server.scale]
+  max = 1
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"

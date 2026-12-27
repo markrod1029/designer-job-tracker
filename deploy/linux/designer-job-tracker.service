@@ -1,0 +1,26 @@
+[Unit]
+Description=Designer Job Tracker
+After=network.target
+
+[Service]
+Type=simple
+User=djt
+Group=djt
+WorkingDirectory=/opt/designer-job-tracker
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=DB_PATH=/opt/designer-job-tracker/data/designer-job-tracker.db
+Environment=LIBRARY_STORAGE_DIR=/opt/designer-job-tracker/data/library
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/designer-job-tracker/data
+ReadWritePaths=/opt/designer-job-tracker/backups
+
+[Install]
+WantedBy=multi-user.target
