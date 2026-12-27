@@ -120,7 +120,7 @@ function productionJobs(db, filters = {}) {
     where.push(
       "NOT EXISTS (SELECT 1 FROM job_items c WHERE c.job_id = j.id AND c.archived_at IS NULL AND c.status = 'completed')"
     );
-  } else {
+  } else if (filters.stage !== 'all') {
     where.push("i.status = 'completed'");
     if (filters.production === 'pending') {
       where.push("i.production_status <> 'completed'");

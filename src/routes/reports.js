@@ -118,7 +118,7 @@ function reportRoutes(db) {
     requireRole('admin', 'manager', 'customer_service'),
     asyncHandler(async (req, res) => {
       const filters = parseListFilters(req);
-      filters.stage = req.query.stage ? requireEnum(req.query.stage, 'stage', ['design']) : null;
+      filters.stage = req.query.stage ? requireEnum(req.query.stage, 'stage', ['design', 'all']) : null;
       filters.sort = req.query.sort ? requireEnum(req.query.sort, 'sort', ['due_asc', 'due_desc', 'newest']) : 'due_asc';
       filters.due = null;
       if (req.query.due) {

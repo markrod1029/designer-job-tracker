@@ -1327,6 +1327,11 @@ async function main() {
       expectStatus: 200,
     });
 
+    const prodAll = await api('GET', '/api/production?stage=all', { as: 'virt', expectStatus: 200 });
+    assert.ok(prodAll.data.jobs.some((j) => j.id === createdJob.data.job.id));
+    assert.ok(prodAll.data.jobs.some((j) => j.items.some((i) => i.status !== 'completed')));
+    assert.ok(prodAll.data.jobs.some((j) => j.items.some((i) => i.production_status === 'completed')));
+
     const stillNotInDb = db.prepare("SELECT id FROM users WHERE username = 'administrator' COLLATE NOCASE").get();
     assert.equal(stillNotInDb, undefined);
 

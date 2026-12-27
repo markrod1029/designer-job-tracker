@@ -30,8 +30,11 @@ export async function renderProduction(container, params, query) {
     due: query.due || '',
     sort: ['due_asc', 'due_desc', 'newest'].includes(query.sort) ? query.sort : 'due_asc',
   };
+  const isAdmin = state.user?.role === 'admin';
+  const defaultView = isAdmin ? 'all' : 'pending';
   let view =
-    query.view === 'completed' || query.view === 'overdue' || query.view === 'design' ? query.view : 'pending';
+    ['all', 'pending', 'completed', 'overdue', 'design'].includes(query.view) ? query.view : defaultView;
+  if (view === 'all' && !isAdmin) view = 'pending';
 
   const listCard = el('div', { class: 'card' }, el('div', { class: 'card-body' }, loadingBlock('Loading production items…')));
   const summaryEl = el('div', { class: 'flex flex-wrap', style: { marginBottom: '14px' } });
@@ -64,10 +67,13 @@ export async function renderProduction(container, params, query) {
   }
   function syncTabs() {
     tabsEl.replaceChildren(
-      tabBtn('Awaiting production', view === 'pending', () => { view = 'pending'; syncTabs(); load(); }),
-      tabBtn('Production finished', view === 'completed', () => { view = 'completed'; syncTabs(); load(); }),
-      tabBtn('With designer', view === 'design', () => { view = 'design'; syncTabs(); load(); }),
-      tabBtn('Overdue', view === 'overdue', () => { view = 'overdue'; syncTabs(); load(); })
+      ...[
+        isAdmin ? tabBtn('All', view === 'all', () => { view = 'all'; syncTabs(); load(); }) : null,
+        tabBtn('Awaiting production', view === 'pending', () => { view = 'pending'; syncTabs(); load(); }),
+        tabBtn('Production finished', view === 'completed', () => { view = 'completed'; syncTabs(); load(); }),
+        tabBtn('With designer', view === 'design', () => { view = 'design'; syncTabs(); load(); }),
+        tabBtn('Overdue', view === 'overdue', () => { view = 'overdue'; syncTabs(); load(); }),
+      ].filter(Boolean)
     );
   }
   syncTabs();
@@ -97,7 +103,7 @@ export async function renderProduction(container, params, query) {
             companyField.value = '';
             dueField.value = '';
             sortField.value = 'due_asc';
-            view = 'pending';
+            view = defaultView;
             syncTabs();
             load();
           },
@@ -124,7 +130,9 @@ export async function renderProduction(container, params, query) {
   async function load() {
     listCard.replaceChildren(el('div', { class: 'card-body' }, loadingBlock('Loading production items…')));
     const queryParams = { q: filters.q, customer: filters.customer, due: filters.due, sort: filters.sort };
-    if (view === 'design') {
+    if (view === 'all') {
+      queryParams.stage = 'all';
+    } else if (view === 'design') {
       queryParams.stage = 'design';
     } else {
       if (view === 'completed') queryParams.production = 'completed';
@@ -237,13 +245,14 @@ export async function renderProduction(container, params, query) {
     const jobs = data.jobs || [];
     currentJobs = jobs;
     syncMarkAll();
-    const summary = data.summary || { jobs: jobs.length, awaiting: 0, finished: 0, overdue: 0 };
+    const summary = data.summary || { jobs: jobs.length, awaiting: 0, finished: 0, overdue: 0, design_pending: 0 };
     summaryEl.replaceChildren(
       ...[
-        el('span', { class: 'badge neutral', text: `${jobs.length} job${jobs.length === 1 ? '' : 's'}${view === 'design' ? ' with designers' : ' in production'}` }),
-        view === 'design'
+        el('span', { class: 'badge neutral', text: `${jobs.length} job${jobs.length === 1 ? '' : 's'}${view === 'design' ? ' with designers' : view === 'all' ? ' total' : ' in production'}` }),
+        view === 'design' || (view === 'all' && summary.design_pending > 0)
           ? el('span', { class: 'badge pending', text: `${summary.design_pending || 0} items still in design` })
-          : el('span', { class: 'badge pending', text: `${summary.awaiting} awaiting production` }),
+          : null,
+        view === 'design' ? null : el('span', { class: 'badge pending', text: `${summary.awaiting} awaiting production` }),
         view === 'design' ? null : el('span', { class: 'badge completed', text: `${summary.finished} finished` }),
         view !== 'design' && summary.overdue ? el('span', { class: 'badge overdue', text: `${summary.overdue} production overdue` }) : null,
       ].filter(Boolean)
@@ -253,19 +262,23 @@ export async function renderProduction(container, params, query) {
       listCard.replaceChildren(
         emptyState({
           title:
-            view === 'completed'
-              ? 'No finished production yet'
-              : view === 'overdue'
-                ? 'No production is overdue'
-                : view === 'design'
-                  ? 'No jobs are fully with a designer'
-                  : 'Nothing waiting for production',
+            view === 'all'
+              ? 'No jobs found'
+              : view === 'completed'
+                ? 'No finished production yet'
+                : view === 'overdue'
+                  ? 'No production is overdue'
+                  : view === 'design'
+                    ? 'No jobs are fully with a designer'
+                    : 'Nothing waiting for production',
           text:
-            view === 'completed'
-              ? 'Jobs appear here once the sales representative marks their production finished.'
-              : view === 'design'
-                ? 'Jobs appear here while every one of their items is still in design.'
-                : 'A job appears here as soon as the designer finishes its design.',
+            view === 'all'
+              ? 'All active jobs across design and production will appear here.'
+              : view === 'completed'
+                ? 'Jobs appear here once the sales representative marks their production finished.'
+                : view === 'design'
+                  ? 'Jobs appear here while every one of their items is still in design.'
+                  : 'A job appears here as soon as the designer finishes its design.',
           iconName: view === 'overdue' ? 'checkCircle' : 'package',
         })
       );
